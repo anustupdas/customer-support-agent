@@ -16,6 +16,7 @@ import asyncio
 import inspect
 import logging
 import sys
+import textwrap
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -34,6 +35,18 @@ from support_agent.prompt.loader import load_prompt
 from support_agent.utils import configure_logging
 
 logger = logging.getLogger(__name__)
+
+_RULE = "─" * 72
+# Metrics the evaluators can emit, in report order. Any other name is appended.
+_METRIC_ORDER = (
+    "escalation_decision",
+    "escalation_category",
+    "expected_sources",
+    "citations_grounded",
+    "single_clarifying_question",
+    "reply_language",
+    "grounded_answer_quality",
+)
 
 
 @dataclass
@@ -134,24 +147,52 @@ def resolve_source(requested: str, settings: Settings, langfuse: Any | None) -> 
     return "local", load_local_dataset(settings.evals.dataset_path)
 
 
-def print_report(reports: list[ItemReport]) -> None:
-    for report in reports:
-        print(f"\n{'PASS' if report.passed else 'FAIL'}  {report.item_id}")
-        if report.error:
-            print(f"      error: {report.error}")
-        for evaluation in report.evaluations:
-            mark = "ok " if evaluation.value == 1.0 else "XX "
-            print(f"      {mark} {evaluation.name:<28} {evaluation.comment or ''}")
-        if not report.passed and report.reply:
-            print("      reply: " + report.reply.replace("\n", "\n             "))
-    passed = sum(r.passed for r in reports)
-    print(f"\n{passed}/{len(reports)} items passed")
+def metric_scores(reports: list[ItemReport]) -> dict[str, tuple[float, int, int]]:
+    """Each metric's dataset score in [0, 1], plus how many of its checks passed.
 
-    by_metric: dict[str, list[float]] = {}
-    for evaluation in (e for r in reports for e in r.evaluations):
-        by_metric.setdefault(evaluation.name, []).append(float(evaluation.value))
-    for name, values in by_metric.items():
-        print(f"  {name:<28} {sum(values):.0f}/{len(values)}")
+    A metric that only some cases produce is averaged over those cases."""
+    values: dict[str, list[float]] = {}
+    for evaluation in (e for report in reports for e in report.evaluations):
+        values.setdefault(evaluation.name, []).append(float(evaluation.value))
+    ordered = [name for name in _METRIC_ORDER if name in values]
+    ordered += [name for name in values if name not in ordered]
+    return {
+        name: (sum(scores) / len(scores), sum(score == 1.0 for score in scores), len(scores))
+        for name in ordered
+        if (scores := values[name])
+    }
+
+
+def format_report(reports: list[ItemReport]) -> str:
+    blocks: list[str] = []
+    for report in reports:
+        lines = [f"{'PASS' if report.passed else 'FAIL'}  {report.item_id}", _RULE]
+        if report.error:
+            lines.append(f"  error   {report.error}")
+        for evaluation in report.evaluations:
+            lines.append(f"  {evaluation.name:<28} {float(evaluation.value):4.1f}")
+            for wrapped in textwrap.wrap(evaluation.comment or "", width=66):
+                lines.append(f"    {wrapped}")
+        if not report.passed and report.reply:
+            lines.append("  reply")
+            lines.extend(f"    {line}" for line in report.reply.splitlines())
+        blocks.append("\n".join(lines))
+
+    scores = metric_scores(reports)
+    summary = [_RULE, "Dataset scores", f"  {'metric':<28} {'score':>6}  {'passed':>7}"]
+    for name, (score, passed, total) in scores.items():
+        summary.append(f"  {name:<28} {score:6.2f}  {passed:>3}/{total}")
+    recorded = [e for report in reports for e in report.evaluations]
+    overall = sum(float(e.value) for e in recorded) / len(recorded) if recorded else 0.0
+    item_passes = sum(report.passed for report in reports)
+    summary.append(_RULE)
+    summary.append(f"  {'overall':<28} {overall:6.2f}  {item_passes:>3}/{len(reports)} items")
+    blocks.append("\n".join(summary))
+    return "\n\n".join(blocks) + "\n"
+
+
+def print_report(reports: list[ItemReport]) -> None:
+    print(format_report(reports), end="")
 
 
 def parse_args(argv: list[str] | None) -> argparse.Namespace:

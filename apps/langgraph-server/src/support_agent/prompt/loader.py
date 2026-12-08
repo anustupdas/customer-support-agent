@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 import re
+import time
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -19,6 +20,9 @@ from support_agent.prompt.registry import PROMPT_REGISTRY
 logger = logging.getLogger(__name__)
 
 _VARIABLE = re.compile(r"\{\{\s*(\w+)\s*\}\}")
+# name -> (expiry, prompt). A stored None means the last fetch failed; remembering it
+# stops every model call from waiting out the Langfuse timeout during an outage.
+_cache: dict[str, tuple[float, ChatPrompt | None]] = {}
 
 
 class PromptError(RuntimeError):
@@ -74,6 +78,10 @@ class ChatPrompt:
         ]
 
 
+def clear_prompt_cache() -> None:
+    _cache.clear()
+
+
 def load_prompt(name: str) -> ChatPrompt:
     if name not in PROMPT_REGISTRY:
         raise PromptError(f"Unknown prompt {name!r}; add it to PROMPT_REGISTRY")
@@ -94,6 +102,10 @@ def _load_from_langfuse(name: str) -> ChatPrompt | None:
     langfuse = get_langfuse()
     if langfuse is None:
         return None
+    cached = _cache.get(name)
+    if cached is not None and cached[0] > time.monotonic():
+        return cached[1]
+
     settings = get_settings().langfuse
     try:
         prompt = langfuse.get_prompt(
@@ -103,7 +115,7 @@ def _load_from_langfuse(name: str) -> ChatPrompt | None:
             cache_ttl_seconds=settings.prompt_cache_ttl_seconds,
             max_retries=1,
         )
-        return ChatPrompt(
+        loaded = ChatPrompt(
             name=name,
             messages=_parse_messages(prompt.prompt, name),
             model_config=ModelConfig.from_prompt_config(prompt.config, name),
@@ -114,7 +126,10 @@ def _load_from_langfuse(name: str) -> ChatPrompt | None:
     except Exception:
         # Prompt management must never take the agent down: the local copy is always valid.
         logger.warning("Langfuse prompt %s unavailable; using local fallback", name, exc_info=True)
-        return None
+        loaded = None
+    if settings.prompt_cache_ttl_seconds > 0:
+        _cache[name] = (time.monotonic() + settings.prompt_cache_ttl_seconds, loaded)
+    return loaded
 
 
 def _parse_messages(raw: Any, name: str) -> list[dict[str, str]]:

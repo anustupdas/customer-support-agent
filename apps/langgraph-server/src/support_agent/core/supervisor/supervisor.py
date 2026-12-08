@@ -102,7 +102,8 @@ def build_supervisor_agent(
 
     @dynamic_prompt
     def supervisor_prompt(request: ModelRequest) -> str:
-        # Loaded on every model call (Langfuse caches it), so a prompt edit applies without a restart.
+        # Loaded on every model call. The loader caches a fetch, including a failure, for the
+        # prompt TTL, so a prompt edit applies without a restart and an outage falls back once.
         base_system_prompt = load_prompt(PROMPT_NAME).compile_system(max_searches_per_turn=max_searches)
         return _render_dynamic_context_prompt(base_system_prompt, request.runtime.context)
 

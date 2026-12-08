@@ -2,6 +2,7 @@ import json
 
 import pytest
 from langchain_core.messages import ToolMessage
+from langfuse import Evaluation
 
 from support_agent.config import get_settings
 from support_agent.constants import SEARCH_TOOL_NAME
@@ -12,6 +13,7 @@ from support_agent.evals.evaluators import (
     escalation_evaluator,
     language_evaluator,
 )
+from support_agent.evals.run import ItemReport, format_report, metric_scores
 from support_agent.evals.task import SearchResultRecorder, cited_urls, parse_passages
 from support_agent.tool.help_center_search import HelpCenterChunk, format_chunks
 
@@ -158,6 +160,35 @@ def test_clarifying_question_needs_exactly_one_question():
         "single_clarifying_question": 0.0
     }
     assert clarifying_question_evaluator(output=one, expected_output=_expected()) == []
+
+
+def test_dataset_scores_average_each_metric():
+    reports = [
+        ItemReport(
+            "a",
+            [
+                Evaluation(name="reply_language", value=1.0),
+                Evaluation(name="expected_sources", value=0.0),
+            ],
+        ),
+        ItemReport(
+            "b",
+            [
+                Evaluation(name="reply_language", value=1.0),
+                Evaluation(name="expected_sources", value=1.0),
+            ],
+        ),
+    ]
+    assert metric_scores(reports) == {
+        "expected_sources": (0.5, 1, 2),
+        "reply_language": (1.0, 2, 2),
+    }
+    report = format_report(reports)
+    assert "FAIL  a" in report
+    assert "PASS  b" in report
+    assert "expected_sources               0.50    1/2" in report
+    assert "reply_language                 1.00    2/2" in report
+    assert "overall                        0.75    1/2 items" in report
 
 
 def test_language_evaluator_detects_reply_language():

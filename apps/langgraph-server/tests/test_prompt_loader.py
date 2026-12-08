@@ -7,7 +7,7 @@ import pytest
 from support_agent.core.supervisor.constants import PROMPT_NAME
 from support_agent.evals.constants import JUDGE_PROMPT_NAME
 from support_agent.prompt import loader
-from support_agent.prompt.loader import PromptError, load_fallback_prompt, load_prompt
+from support_agent.prompt.loader import PromptError, clear_prompt_cache, load_fallback_prompt, load_prompt
 from support_agent.prompt.registry import PROMPT_REGISTRY
 
 LANGFUSE_CONFIG = {"model_config": {"model_provider": "openai", "model": "gpt-5.6-sol"}}
@@ -15,12 +15,20 @@ LANGFUSE_CONFIG = {"model_config": {"model_provider": "openai", "model": "gpt-5.
 
 class FakeLangfuse:
     def __init__(self, prompt=None, error: Exception | None = None):
-        self.prompt, self.error = prompt, error
+        self.prompt, self.error, self.calls = prompt, error, 0
 
     def get_prompt(self, name, **kwargs):
+        self.calls += 1
         if self.error:
             raise self.error
         return self.prompt
+
+
+@pytest.fixture(autouse=True)
+def _reset_prompt_cache():
+    clear_prompt_cache()
+    yield
+    clear_prompt_cache()
 
 
 def test_uses_local_fallback_without_langfuse():
@@ -71,6 +79,16 @@ def test_prefers_langfuse_prompt(monkeypatch):
 def test_falls_back_when_langfuse_prompt_is_unusable(monkeypatch, fake):
     monkeypatch.setattr(loader, "get_langfuse", lambda: fake)
     assert load_prompt(PROMPT_NAME).source == "fallback"
+
+
+def test_langfuse_result_is_cached_for_the_ttl(monkeypatch):
+    fake = FakeLangfuse(error=ConnectionError("langfuse down"))
+    monkeypatch.setattr(loader, "get_langfuse", lambda: fake)
+
+    assert load_prompt(PROMPT_NAME).source == "fallback"
+    assert load_prompt(PROMPT_NAME).source == "fallback"
+
+    assert fake.calls == 1
 
 
 def test_unknown_prompt_is_an_error():
