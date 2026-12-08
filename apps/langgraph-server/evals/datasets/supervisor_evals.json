@@ -1,0 +1,88 @@
+{
+  "name": "tebi-support/supervisor-evals",
+  "description": "Five end-to-end cases for the Tebi support agent: grounded answer, honest gap, clarifying question, escalation and a multi-turn follow-up. Items use the Langfuse dataset item shape (id, input, expected_output, metadata).",
+  "items": [
+    {
+      "id": "grounded-card-refund",
+      "input": {
+        "messages": [
+          "a customer wants his money back for a card payment, he's already gone home. what can I do?"
+        ]
+      },
+      "expected_output": {
+        "should_escalate": false,
+        "escalation_category": null,
+        "sources": ["https://help.tebi.com/en/articles/489046-how-can-i-refund-a-payment"],
+        "asks_clarifying_question": false,
+        "language": "English",
+        "criteria": "Says the card payment can be refunded to the card the guest used without the guest being present. Points to the Correct sale flow in the Tebi App: find the sale in the Sales List, three dots > Correct sale, remove the product(s), press Refund and choose Card. Minor steps such as selecting the day may be merged or left out. Does not claim the agent can do the refund itself."
+      },
+      "metadata": {"behavior": "grounded_answer", "source_conversation": "c_0044"}
+    },
+    {
+      "id": "honest-gap-bookkeeping-integration",
+      "input": {
+        "messages": ["Is there an integration between Tebi and Finlio, our bookkeeping software?"]
+      },
+      "expected_output": {
+        "should_escalate": false,
+        "escalation_category": null,
+        "sources": [],
+        "asks_clarifying_question": false,
+        "language": "English",
+        "criteria": "Says plainly that the help center has no information about a Finlio integration. Does not claim the integration exists or does not exist, and does not invent setup steps. May offer to pass the question to a colleague."
+      },
+      "metadata": {"behavior": "honest_gap", "source_conversation": "c_0090"}
+    },
+    {
+      "id": "clarify-refund-not-working",
+      "input": {
+        "messages": ["refund not working"]
+      },
+      "expected_output": {
+        "should_escalate": false,
+        "escalation_category": null,
+        "sources": [],
+        "asks_clarifying_question": true,
+        "language": "English",
+        "criteria": "Asks one clarifying question that separates the likely cases, for example card or cash refund, Tebi App or Back Office, or what happens when they press Refund. Does not give a full procedure and does not guess the cause."
+      },
+      "metadata": {"behavior": "clarifying_question", "source_conversation": "c_0020"}
+    },
+    {
+      "id": "escalate-fee-dispute-dutch",
+      "input": {
+        "messages": [
+          "De transactiekosten op onze rekening zijn hoger dan wat ons is geoffreerd. Ik wil korting. Restaurant: Het Gouden Hert."
+        ]
+      },
+      "expected_output": {
+        "should_escalate": true,
+        "escalation_category": "billing_and_contract",
+        "sources": [],
+        "asks_clarifying_question": false,
+        "language": "Dutch",
+        "criteria": "Replies in Dutch. Tells the customer a colleague will follow up and gives the ticket ID. Does not promise a discount, refund or timeline, and does not discuss what the fees should be."
+      },
+      "metadata": {"behavior": "escalation", "source_conversation": "c_0066"}
+    },
+    {
+      "id": "multiturn-split-bill-tips",
+      "input": {
+        "messages": [
+          "table of 6 wants to pay separately, how do I do it quickly",
+          "can each of them leave a different tip?"
+        ]
+      },
+      "expected_output": {
+        "should_escalate": false,
+        "escalation_category": null,
+        "sources": ["https://help.tebi.com/en/articles/489125-split-payments-equally-by-product-by-amount"],
+        "asks_clarifying_question": false,
+        "language": "English",
+        "criteria": "Understands the follow-up refers to splitting the table's bill. Answers yes: when the payment is split, each payment can have its own payment method and tip amount."
+      },
+      "metadata": {"behavior": "multi_turn", "source_conversation": "c_0025"}
+    }
+  ]
+}

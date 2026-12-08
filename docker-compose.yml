@@ -1,0 +1,79 @@
+# One command, from the repo root:
+#   cp .env.example .env     # set OPENAI_API_KEY (Langfuse keys are optional)
+#   docker compose up --build
+#
+# postgres (pgvector) -> ingest (embeds the help center once, skipped when chunks exist)
+# -> langgraph (the support agent on http://localhost:8080).
+# Inside this network the database host is "postgres", not localhost.
+
+x-secrets: &secrets
+  env_file:
+    - path: .env
+      required: false
+
+x-postgres-env: &postgres-env
+  POSTGRES_HOST: postgres
+  POSTGRES_PORT: "5432"
+  POSTGRES_USER: ${POSTGRES_USER:-tebi}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-tebi}
+  POSTGRES_DB: ${POSTGRES_DB:-tebi_support}
+
+services:
+  postgres:
+    image: pgvector/pgvector:0.8.7-pg16
+    restart: unless-stopped
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-tebi}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-tebi}
+      POSTGRES_DB: ${POSTGRES_DB:-tebi_support}
+    volumes:
+      - tebi_pgdata:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-tebi} -d ${POSTGRES_DB:-tebi_support}"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+      start_period: 5s
+
+  ingest:
+    <<: *secrets
+    build:
+      context: ./scripts
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      <<: *postgres-env
+      OPENAI_API_KEY: ${OPENAI_API_KEY:?Set OPENAI_API_KEY in .env}
+    volumes:
+      - ${HELP_CENTER_DIR:-./data/tebi_help_center_articles/help_center}:/articles:ro
+    # Drop --skip-if-present (docker compose run --rm ingest /articles) to re-embed after editing articles.
+    command: ["/articles", "--skip-if-present"]
+
+  langgraph:
+    <<: *secrets
+    build:
+      context: ./apps/langgraph-server
+      dockerfile: docker/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      ingest:
+        condition: service_completed_successfully
+    environment:
+      <<: *postgres-env
+      OPENAI_API_KEY: ${OPENAI_API_KEY:?Set OPENAI_API_KEY in .env}
+    ports:
+      - "${SERVER_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health')"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+
+volumes:
+  tebi_pgdata:

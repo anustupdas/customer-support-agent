@@ -1,0 +1,44 @@
+# Non-secret settings. Secrets (OpenAI, Postgres, Langfuse keys) stay in .env.
+# Environment variables override these values, e.g. SERVER__PORT=9000.
+
+environment: development
+
+server:
+  host: 0.0.0.0
+  port: 8080
+  log_level: info
+  # postgres keeps threads across restarts; memory is for tests and quick demos.
+  checkpointer: postgres
+  sse_keepalive_seconds: 15
+  cors_origins:
+    - http://localhost:3000
+
+agent:
+  max_searches_per_turn: 3
+  recursion_limit: 16
+  llm_timeout_seconds: 60
+  llm_max_retries: 2
+
+summarization:
+  enabled: true
+  trigger_messages: 30
+  keep_messages: 12
+  trim_tokens: 8000
+
+retrieval:
+  top_k: 5
+  min_similarity: 0.25
+  pool_max_size: 5
+
+langfuse:
+  enabled: true
+  prompt_label: production
+  prompt_cache_ttl_seconds: 300
+  timeout_seconds: 20
+
+evals:
+  # Name of the Langfuse dataset; the local copy lives at evals/datasets/supervisor_evals.json.
+  # The judge prompt and its model live with the other prompts (tebi-support/eval-judge).
+  dataset_name: tebi-support/supervisor-evals
+  # One conversation at a time keeps runs comparable and inside the DB pool.
+  max_concurrency: 1
