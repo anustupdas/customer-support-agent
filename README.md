@@ -1,6 +1,8 @@
 # customer-support-agent
 A support agent that answers Tebi restaurant staff from the help-center articles, cites the source, and hands off to a person when it should not answer.
 
+This file is how to start the stack, call the agent, and run the evals. The solution itself, the architecture, and what I would do with more time are in the [langgraph-server README](apps/langgraph-server/README.md).
+
 ## Quick start
 
 The help-center articles ship in `data/tebi_help_center_articles/help_center`. Then:
