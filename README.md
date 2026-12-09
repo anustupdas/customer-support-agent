@@ -22,8 +22,18 @@ This starts three containers in order:
 ```bash
 curl -N -X POST http://localhost:8080/supervisor/stream \
   -H 'Content-Type: application/json' \
-  -d '{"message": "How do I split a bill between guests?"}'
+  -d '{"message": "How do I split a bill between guests?", "thread_id": "3f1a8c2e-6b47-4d9a-8e15-2c7b9a0d4f61"}'
 ```
+
+`thread_id` continues a conversation. Omit it to start one. The new id comes back in the `X-Thread-Id` response header.
+
+```bash
+curl -X POST http://localhost:8080/supervisor/history \
+  -H 'Content-Type: application/json' \
+  -d '{"thread_id": "3f1a8c2e-6b47-4d9a-8e15-2c7b9a0d4f61"}'
+```
+
+History needs the `thread_id` from the stream response. It returns the whole conversation, oldest first.
 
 Re-embed after changing the articles: `docker compose run --rm ingest /articles`.
 
